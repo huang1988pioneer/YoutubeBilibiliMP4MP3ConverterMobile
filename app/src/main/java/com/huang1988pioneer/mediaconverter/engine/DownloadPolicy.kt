@@ -96,6 +96,27 @@ object DownloadPolicy {
     fun forbiddenRetryHint() =
         "YouTube 拒絕下載（403）。正在改用相容畫質與播放器客戶端重試。"
 
+    fun appendLinks(current: String, pasted: String): String {
+        val existing = splitUrls(current).toSet()
+        val fresh = splitUrls(pasted).filterNot { it in existing }
+        if (fresh.isEmpty()) return current
+        return (listOf(current.trimEnd()).filter { it.isNotBlank() } + fresh).joinToString("\n")
+    }
+
+    fun recentGroups(previous: List<String>, urls: List<String>): List<String> {
+        if (urls.isEmpty()) return previous
+        val group = urls.joinToString("\n")
+        return (listOf(group) + previous.filterNot { it == group }).take(20)
+    }
+
+    private val transfer = Regex("""\[download\]\s+[\d.]+%.*?\bat\s+(\S+)(?:\s+ETA\s+([\d:]+))?""")
+    fun transferDetail(line: String): String? {
+        val match = transfer.find(line) ?: return null
+        val speed = match.groupValues[1].takeUnless { it == "Unknown" }
+        val eta = match.groupValues[2].takeIf { it.isNotBlank() }
+        return listOfNotNull(speed, eta?.let { "剩餘 $it" }).joinToString("  ").ifBlank { "下載中" }
+    }
+
     fun splitUrls(text: String): List<String> =
         text.split(Regex("\\s+"))
             .map { it.trim() }

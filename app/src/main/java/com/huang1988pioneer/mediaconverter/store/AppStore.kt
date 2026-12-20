@@ -22,7 +22,10 @@ object AppStore {
             val storedDate = root.optString("todayDate")
             UiState(
                 preparing = true,
-                urlText = "",
+                theme = root.optString("theme", "system"),
+                recentLinks = root.optJSONArray("recentLinks")?.let { links ->
+                    List(minOf(20, links.length())) { links.getString(it) }
+                }.orEmpty(),
                 format = if (root.optString("format").equals("MP3", true)) "MP3" else "MP4",
                 quality = root.optString("quality", "1080P").ifBlank { "1080P" },
                 subtitles = root.optBoolean("subtitles", false),
@@ -45,6 +48,8 @@ object AppStore {
     fun save(context: Context, state: UiState) {
         synchronized(lock) {
             val root = JSONObject()
+            root.put("theme", state.theme)
+            root.put("recentLinks", JSONArray(state.recentLinks))
             root.put("format", state.format)
             root.put("quality", state.quality)
             root.put("subtitles", state.subtitles)
@@ -67,7 +72,7 @@ object AppStore {
 
     private fun cap(tasks: List<DownloadTask>): List<DownloadTask> {
         val active = tasks.filter { it.status == "queued" || it.status == "running" }
-        val rest = tasks.filter { it.status != "queued" && it.status != "running" }.take(60)
+        val rest = tasks.filter { it.status != "queued" && it.status != "running" }.take(100)
         return active + rest
     }
 
@@ -88,6 +93,8 @@ object AppStore {
                 put("progress", task.progress.toDouble())
                 put("detail", task.detail)
                 put("error", task.error ?: "")
+                put("thumbnail", task.thumbnail)
+                put("resolution", task.resolution)
                 put("outputName", task.outputName ?: "")
                 put("outputUri", task.outputUri ?: "")
                 put("createdAt", task.createdAt)
@@ -114,6 +121,8 @@ object AppStore {
                         progress = item.optDouble("progress").toFloat(),
                         detail = item.optString("detail"),
                         error = item.optString("error").ifBlank { null },
+                        thumbnail = item.optString("thumbnail").ifBlank { null },
+                        resolution = item.optString("resolution").ifBlank { null },
                         outputName = item.optString("outputName").ifBlank { null },
                         outputUri = item.optString("outputUri").ifBlank { null },
                         createdAt = item.optLong("createdAt")

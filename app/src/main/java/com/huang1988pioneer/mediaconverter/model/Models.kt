@@ -12,6 +12,8 @@ data class DownloadTask(
     val progress: Float = 0f,
     val detail: String = "",
     val error: String? = null,
+    val thumbnail: String? = null,
+    val resolution: String? = null,
     val outputName: String? = null,
     val outputUri: String? = null,
     val createdAt: Long = System.currentTimeMillis()
@@ -63,7 +65,10 @@ data class UiState(
     val subtitles: Boolean = false,
     val playlist: Boolean = false,
     val cookiesLabel: String? = null,
-    val preview: VideoPreview? = null,
+    val previews: Map<String, VideoPreview> = emptyMap(),
+    val previewFailures: Map<String, String> = emptyMap(),
+    val recentLinks: List<String> = emptyList(),
+    val theme: String = "system",
     val previewError: String? = null,
     val parsing: Boolean = false,
     val tasks: List<DownloadTask> = emptyList(),
@@ -78,4 +83,9 @@ data class UiState(
     val status: String = "準備中…",
     val todayCount: Int = 0,
     val todayDate: String = ""
-)
+) {
+    fun withoutHistory() = copy(
+        tasks = tasks.filter { it.status == "queued" || it.status == "running" },
+        recentLinks = emptyList()
+    )
+}

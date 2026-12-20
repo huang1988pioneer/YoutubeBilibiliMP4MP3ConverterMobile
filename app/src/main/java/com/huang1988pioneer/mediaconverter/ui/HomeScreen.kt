@@ -35,10 +35,12 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,16 +61,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import androidx.compose.runtime.remember
 import com.huang1988pioneer.mediaconverter.BuildConfig
 import com.huang1988pioneer.mediaconverter.Session
+import com.huang1988pioneer.mediaconverter.engine.DownloadPolicy
 import com.huang1988pioneer.mediaconverter.model.DownloadTask
 import com.huang1988pioneer.mediaconverter.model.SearchHit
 import java.util.Locale
@@ -80,6 +88,26 @@ fun HomeScreen(shareVersion: Int) {
     val clipboard = LocalClipboardManager.current
     val state by Session.state.collectAsState()
     var page by rememberSaveable(shareVersion) { mutableStateOf(0) }
+    var clearDialog by rememberSaveable { mutableStateOf(false) }
+    var recentOpen by rememberSaveable { mutableStateOf(false) }
+    val urls = DownloadPolicy.splitUrls(state.urlText)
+    if (clearDialog)
+        AlertDialog(
+            onDismissRequest = { clearDialog = false },
+            title = { Text("清除下載紀錄？") },
+            text = { Text("將清除已結束的任務和最近連結。已下載檔案、進行中的任務、最愛與設定都會保留。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        Session.clearHistory()
+                        clearDialog = false
+                    }
+                ) {
+                    Text("確認清除", color = Danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { clearDialog = false }) { Text("取消") } },
+        )
     var advanced by rememberSaveable { mutableStateOf(false) }
     val tabs =
         listOf(
@@ -159,13 +187,14 @@ fun HomeScreen(shareVersion: Int) {
                             if (page == 0)
                                 Text("YouTube  /  Bilibili", color = Teal, fontSize = 14.sp)
                         }
+                        val wave = Teal
                         Canvas(Modifier.width(86.dp).height(44.dp)) {
                             val bars = listOf(2, 4, 7, 3, 6, 10, 7, 4, 8, 5, 3, 6, 2)
                             bars.forEachIndexed { i, h ->
                                 val x = size.width * (i + .5f) / bars.size
                                 val y = size.height * h / 22f
                                 drawLine(
-                                    if (i in 4..7) Teal else Teal.copy(alpha = .42f),
+                                    if (i in 4..7) wave else wave.copy(alpha = .42f),
                                     Offset(x, center.y - y),
                                     Offset(x, center.y + y),
                                     4.dp.toPx(),
@@ -199,12 +228,14 @@ fun HomeScreen(shareVersion: Int) {
                                 TextButton(
                                     onClick = {
                                         val text = clipboard.getText()?.text.orEmpty()
-                                        if (text.isNotBlank()) Session.setUrl(text)
+                                        val updated =
+                                            DownloadPolicy.appendLinks(state.urlText, text)
+                                        if (updated != state.urlText) Session.setUrl(updated)
                                     }
                                 ) {
                                     Icon(Icons.Filled.ContentPaste, null)
                                     Spacer(Modifier.width(5.dp))
-                                    Text("貼上")
+                                    Text(if (urls.isEmpty()) "貼上" else "追加")
                                 }
                                 TextButton(
                                     onClick = { Session.parse(context) },
@@ -222,41 +253,78 @@ fun HomeScreen(shareVersion: Int) {
                                 shape = RoundedCornerShape(14.dp),
                                 placeholder = { Text("貼上影片連結，每行一個網址") },
                             )
-                            state.preview?.let { preview ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (state.urlText.isNotEmpty()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        preview.title,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TextPrimary,
-                                    )
-                                    Text(
-                                        listOfNotNull(
-                                                preview.uploader,
-                                                preview.durationSeconds?.let { formatDuration(it) },
-                                                preview.viewCount?.let { "${formatCount(it)} 次觀看" },
-                                                preview.uploadDate,
-                                                preview.accessLabel,
-                                            )
-                                            .joinToString("  ·  "),
+                                        "共 ${urls.size} 個連結",
                                         color = TextSecondary,
-                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    Row {
-                                        TextButton(
-                                            onClick = { Session.openPage(context, preview.url) }
-                                        ) {
-                                            Text("開啟原片")
-                                        }
-                                        TextButton(
-                                            onClick = {
-                                                Session.favorite(
-                                                    preview.title,
-                                                    preview.url,
-                                                    platformOf(preview.url),
+                                    TextButton(onClick = { Session.setUrl("") }) { Text("清空") }
+                                }
+                            }
+                            urls.forEachIndexed { index, url ->
+                                state.previewFailures[url]?.let { error ->
+                                    HorizontalDivider()
+                                    Text(
+                                        "${index + 1}. ${platformOf(url)}",
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        url,
+                                        modifier =
+                                            Modifier.clickable { Session.openPage(context, url) },
+                                        color = Teal,
+                                    )
+                                    Text(error, color = Danger)
+                                }
+                                state.previews[url]?.let { preview ->
+                                    HorizontalDivider()
+                                    Text(
+                                        "${index + 1}. ${platformOf(url)}",
+                                        color = Teal,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Cover(preview.thumbnailUrl, Modifier.fillMaxWidth().height(144.dp), true)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            preview.title,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                        )
+                                        Text(
+                                            listOfNotNull(
+                                                    preview.uploader,
+                                                    preview.durationSeconds?.let {
+                                                        formatDuration(it)
+                                                    },
+                                                    preview.viewCount?.let {
+                                                        "${formatCount(it)} 次觀看"
+                                                    },
+                                                    preview.uploadDate,
+                                                    preview.accessLabel,
                                                 )
+                                                .joinToString("  ·  "),
+                                            color = TextSecondary,
+                                            fontSize = 13.sp,
+                                        )
+                                        Row {
+                                            TextButton(
+                                                onClick = { Session.openPage(context, preview.url) }
+                                            ) {
+                                                Text("開啟原片")
                                             }
-                                        ) {
-                                            Text("加入最愛")
+                                            TextButton(
+                                                onClick = {
+                                                    Session.favorite(
+                                                        preview.title,
+                                                        preview.url,
+                                                        platformOf(preview.url),
+                                                    )
+                                                }
+                                            ) {
+                                                Text("加入最愛")
+                                            }
                                         }
                                     }
                                 }
@@ -305,7 +373,28 @@ fun HomeScreen(shareVersion: Int) {
                         ) {
                             Icon(Icons.Filled.Download, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (state.preparing) "正在準備工具…" else "開始轉換", fontSize = 17.sp)
+                            Text(
+                                if (state.preparing) "正在準備工具…"
+                                else if (urls.size > 1) "開始轉換（${urls.size} 筆）" else "開始轉換",
+                                fontSize = 17.sp,
+                            )
+                        }
+                        if (state.recentLinks.isNotEmpty()) {
+                            SectionCard("最近連結", recentOpen, { recentOpen = !recentOpen }) {
+                                state.recentLinks.forEach { group ->
+                                    TextButton(
+                                        onClick = {
+                                            Session.setUrl(group)
+                                            recentOpen = false
+                                        }
+                                    ) {
+                                        Text(
+                                            "${group.lines().size} 筆  ${group.substringBefore('\n')}",
+                                            maxLines = 2,
+                                        )
+                                    }
+                                }
+                            }
                         }
                         SectionCard(
                             listOfNotNull(
@@ -317,6 +406,17 @@ fun HomeScreen(shareVersion: Int) {
                             advanced,
                             { advanced = !advanced },
                         ) {
+                            Text("外觀", fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("system" to "跟隨系統", "light" to "淺色", "dark" to "深色")
+                                    .forEach { (id, label) ->
+                                        FilterChip(
+                                            selected = state.theme == id,
+                                            onClick = { Session.setTheme(id) },
+                                            label = { Text(label) },
+                                        )
+                                    }
+                            }
                             ToggleRow(
                                 "字幕搭配",
                                 "中文優先 .srt；MP4 內嵌，MP3 另存 .lrc",
@@ -479,7 +579,27 @@ fun HomeScreen(shareVersion: Int) {
                                     it.status == "failed" ||
                                     it.status == "canceled"
                             }
-                        Text("下載紀錄 (${done.size})", fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "下載紀錄 (${done.size})",
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (done.isNotEmpty() || state.recentLinks.isNotEmpty()) {
+                                TextButton(onClick = { clearDialog = true }) { Text("清除紀錄") }
+                            }
+                        }
+                        val failed = done.filter { it.status == "failed" }.map { it.url }.distinct()
+                        if (failed.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = {
+                                    Session.setUrl(failed.joinToString("\n"))
+                                    page = 0
+                                }
+                            ) {
+                                Text("帶入失敗連結（${failed.size} 筆）")
+                            }
+                        }
                         Panel {
                             if (done.isEmpty()) {
                                 Text(
@@ -488,7 +608,13 @@ fun HomeScreen(shareVersion: Int) {
                                     fontSize = 13.sp,
                                 )
                             }
-                            done.forEach { task -> TaskRow(task) }
+                            done.forEachIndexed { index, task ->
+                                if (index > 0) HorizontalDivider()
+                                TaskRow(task) {
+                                    Session.setUrl(task.url)
+                                    page = 0
+                                }
+                            }
                         }
                     }
                     if (page == 3) {
@@ -641,19 +767,35 @@ private fun SearchRow(hit: SearchHit, showConverter: () -> Unit, convert: () -> 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskRow(task: DownloadTask) {
+private fun TaskRow(task: DownloadTask, reuse: (() -> Unit)? = null) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(task.title, fontWeight = FontWeight.Medium, maxLines = 2)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Cover(task.thumbnail, Modifier.width(88.dp).height(50.dp), false)
+            Text(task.outputName ?: task.title, fontWeight = FontWeight.Medium, maxLines = 2)
+        }
+        task.resolution?.let { Text("實際解析度 $it", color = Teal, fontSize = 14.sp) }
+        if (task.status == "failed") {
+            Text(
+                task.url,
+                modifier = Modifier.clickable { Session.openPage(context, task.url) },
+                color = Teal,
+            )
+        }
         Text(
             buildString {
-                append(if (task.format == "MP3") "MP3" else "MP4 ${task.quality}")
+                append(if (task.format == "MP3") "MP3" else "MP4 目標 ${task.quality}")
                 append("  ·  ")
                 append(statusLabel(task.status))
+                if (task.status == "running") append(" ${task.progress.toInt()}%")
                 if (task.detail.isNotBlank()) {
                     append("  ·  ")
                     append(task.detail)
@@ -669,7 +811,14 @@ private fun TaskRow(task: DownloadTask) {
             )
         }
         task.error?.let { Text(it, color = Danger, fontSize = 12.sp) }
-        Row {
+        FlowRow {
+            if (task.status == "failed") {
+                TextButton(onClick = { Session.retry(context, task.id) }) { Text("重試") }
+            }
+            if (reuse != null)
+                TextButton(onClick = reuse) {
+                    Text(if (task.status == "failed") "重新設定" else "帶入網址")
+                }
             if (task.status == "queued" || task.status == "running") {
                 TextButton(onClick = { Session.cancel(task.id) }) { Text("取消") }
             }
@@ -719,4 +868,28 @@ private fun formatCount(value: Long): String {
         value >= 10_000 -> String.format(Locale.US, "%.1f萬", value / 10_000.0)
         else -> String.format(Locale.US, "%,d", value)
     }
+}
+
+@Composable
+private fun Cover(url: String?, modifier: Modifier, showMissing: Boolean) {
+    val context = LocalContext.current
+    if (url.isNullOrBlank()) {
+        if (showMissing) Text("無預覽圖", color = TextMuted)
+        return
+    }
+    val request = remember(url, context) {
+        val secure = url.replaceFirst(Regex("^http://"), "https://")
+        ImageRequest.Builder(context).data(secure).apply {
+            if (android.net.Uri.parse(secure).host?.endsWith(".hdslb.com") == true) {
+                addHeader("Referer", "https://www.bilibili.com/")
+            }
+        }.build()
+    }
+    SubcomposeAsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)),
+        error = { if (showMissing) Text("無預覽圖", color = TextMuted) },
+    )
 }

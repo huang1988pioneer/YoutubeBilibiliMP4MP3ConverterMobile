@@ -6,34 +6,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val previewBuild = providers.gradleProperty("preview").orNull == "true"
-
 android {
     namespace = "com.huang1988pioneer.mediaconverter"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.huang1988pioneer.mediaconverter"
+        // Keep the installed identity of 1.6.0-preview.1 for in-place upgrades.
+        applicationId = "com.huang1988pioneer.mediaconverter.preview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 160
+        versionCode = 161
         versionName = "1.6.0"
-        if (previewBuild) {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview.1"
-        }
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
-    if (previewBuild) {
-        sourceSets.getByName("release").res.srcDir("src/preview/res")
-    }
-
     signingConfigs {
         create("release") {
-            val propsFile = rootProject.file(if (previewBuild) "keystore/preview.properties" else "keystore.properties")
+            val propsFile = rootProject.file("keystore/preview.properties")
             if (propsFile.exists()) {
                 val props = Properties().apply { propsFile.inputStream().use { load(it) } }
                 storeFile = rootProject.file(props.getProperty("storeFile"))
@@ -45,6 +36,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
@@ -80,6 +75,7 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")

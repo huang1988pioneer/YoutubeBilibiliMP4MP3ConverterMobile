@@ -121,8 +121,22 @@ object Session {
         }
     }
 
+    private var previewGeneration = 0L
+
     fun setUrl(text: String) {
-        state.update { it.copy(urlText = text, previewError = null) }
+        previewGeneration++
+        state.update { it.copy(urlText = text, previews = emptyMap(), previewFailures = emptyMap(),
+            parsing = false, previewError = null, status = if (it.ready) "可以開始轉換" else it.status) }
+    }
+
+    fun setTheme(theme: String) {
+        state.update { it.copy(theme = theme) }
+        persist(force = true)
+    }
+
+    fun clearHistory() {
+        state.update { it.withoutHistory() }
+        persist(force = true)
     }
 
     fun setSearchQuery(text: String) {
@@ -140,6 +154,7 @@ object Session {
     }
 
     fun setPlaylist(enabled: Boolean) {
+        setUrl(state.value.urlText)
         state.update { it.copy(playlist = enabled) }
         persist(force = true)
     }
@@ -170,30 +185,34 @@ object Session {
 
     fun parse(context: Context) {
         val snapshot = state.value
-        val url = DownloadPolicy.splitUrls(snapshot.urlText).firstOrNull()
-        if (url == null) {
-            state.update { it.copy(previewError = "請貼上 YouTube 或 Bilibili 網址", status = "請貼上網址") }
+        val urls = DownloadPolicy.splitUrls(snapshot.urlText)
+        if (urls.isEmpty() || !snapshot.ready) {
+            state.update { it.copy(previewError = if (urls.isEmpty()) "請貼上影片網址" else "工具尚未就緒") }
             return
         }
-        if (!snapshot.ready) {
-            state.update { it.copy(status = "yt-dlp 還沒準備好") }
-            return
-        }
-        state.update { it.copy(parsing = true, previewError = null, status = "正在解析網址…") }
-        scope.launch(Dispatchers.IO) {
-            try {
-                val response = runYtDlp(
-                    YtDlpClient.infoRequest(url, cookiesIfAny(context), snapshot.playlist),
-                    "parse-${UUID.randomUUID()}"
-                ) { _, _, _ -> }
-                val preview = JsonVideo.preview(response.out, url)
-                state.update {
-                    it.copy(parsing = false, preview = preview, previewError = null, status = "已解析：${preview.title}")
+        val generation = ++previewGeneration
+        state.update { it.copy(parsing = true, previews = emptyMap(), previewFailures = emptyMap(),
+            recentLinks = DownloadPolicy.recentGroups(it.recentLinks, urls), previewError = null) }
+        persist(force = true)
+        scope.launch {
+            for ((index, url) in urls.withIndex()) {
+                if (generation != previewGeneration) return@launch
+                state.update { it.copy(status = "正在解析第 ${index + 1} 筆，共 ${urls.size} 筆") }
+                try {
+                    val preview = withContext(Dispatchers.IO) {
+                        val request = YtDlpClient.infoRequest(url, cookiesIfAny(context), snapshot.playlist)
+                        val response = runYtDlp(request, "parse-${UUID.randomUUID()}") { _, _, _ -> }
+                        JsonVideo.preview(response.out, url)
+                    }
+                    if (generation != previewGeneration) return@launch
+                    state.update { it.copy(previews = it.previews + (url to preview)) }
+                } catch (error: Exception) {
+                    if (generation != previewGeneration) return@launch
+                    val reason = FailureText.summarize(error.message)
+                    state.update { it.copy(previewFailures = it.previewFailures + (url to reason)) }
                 }
-            } catch (error: Exception) {
-                val message = FailureText.summarize(error.message)
-                state.update { it.copy(parsing = false, previewError = message, status = message) }
             }
+            state.update { it.copy(parsing = false, status = "已解析 ${it.previews.size} 筆，失敗 ${it.previewFailures.size} 筆") }
         }
     }
 
@@ -213,12 +232,13 @@ object Session {
         val added = urls.filter { it !in existing }
         if (added.isNotEmpty()) {
             val tasks = added.map { url ->
-                val preview = snapshot.preview
-                val title = if (preview != null && (preview.url == url || snapshot.urlText.contains(url))) preview.title else url
+                val preview = snapshot.previews[url]
+                val title = preview?.title ?: url
                 DownloadTask(
                     id = UUID.randomUUID().toString(),
                     url = url,
                     title = title,
+                    thumbnail = preview?.thumbnailUrl,
                     format = snapshot.format,
                     quality = snapshot.quality,
                     subtitles = snapshot.subtitles,
@@ -227,7 +247,7 @@ object Session {
                     detail = "排隊中"
                 )
             }
-            state.update { it.copy(tasks = tasks + it.tasks, status = "已加入 ${tasks.size} 個轉換") }
+            state.update { it.copy(tasks = tasks + it.tasks, recentLinks = DownloadPolicy.recentGroups(it.recentLinks, urls), status = "已加入 ${tasks.size} 個轉換") }
             persist(force = true)
         }
         ContextCompat.startForegroundService(
@@ -237,7 +257,7 @@ object Session {
     }
 
     fun useSearchHit(hit: SearchHit) {
-        state.update { it.copy(urlText = hit.url, previewError = null, status = "已帶入網址") }
+        setUrl(hit.url)
     }
 
     fun favorite(hitTitle: String, url: String, platform: String) {
@@ -342,6 +362,18 @@ object Session {
                 runCatching { YoutubeDL.getInstance().destroyProcessById(process) }
             }
         }
+    }
+
+    fun retry(context: Context, taskId: String) {
+        val snapshot = state.value
+        val failed = snapshot.tasks.find { it.id == taskId && it.status == "failed" } ?: return
+        if (!snapshot.ready || snapshot.tasks.any {
+                it.url == failed.url && (it.status == "running" || it.status == "queued")
+            }) return
+        editTask(taskId, force = true) {
+            it.copy(status = "queued", error = null, progress = 0f, detail = "等待重試")
+        }
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
     }
 
     fun removeTask(taskId: String) {
@@ -450,6 +482,19 @@ object Session {
                 val extras = MediaFinisher.pairSubtitles(context, produced, task.format)
                 produced = (produced + extras).distinctBy { it.absolutePath }
             }
+            val resolution = produced.singleOrNull { it.extension.equals("mp4", true) }?.let { file ->
+                runCatching {
+                    val reader = android.media.MediaMetadataRetriever()
+                    try {
+                        reader.setDataSource(file.absolutePath)
+                        val width = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        val height = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        if (width != null && height != null) "$width × $height" else null
+                    } finally {
+                        reader.release()
+                    }
+                }.getOrNull()
+            }
             val saved = ArrayList<MediaStoreExport.SavedFile>()
             for (file in produced) {
                 val exported = MediaStoreExport.export(context, file)
@@ -475,6 +520,7 @@ object Session {
                     progress = 100f,
                     detail = if (saved.size > 1) "已存到下載資料夾（${saved.size} 個檔案）" else "已存到下載/影音轉換大師",
                     error = null,
+                    resolution = resolution,
                     outputName = primary?.displayName ?: produced.firstOrNull()?.name,
                     outputUri = primary?.uri?.toString()
                 )
@@ -540,18 +586,22 @@ object Session {
     private fun onDownloadLine(taskId: String, progress: Float, line: String) {
         val now = System.currentTimeMillis()
         val useful = line.substringAfterLast('\n').trim()
-        val speed = Regex("""at\s+(\S+)""").find(useful)?.groupValues?.getOrNull(1)
+        val transfer = DownloadPolicy.transferDetail(useful)
         val destination = Regex("""(?i)Destination:\s*(.+)$""").find(useful)?.groupValues?.getOrNull(1)?.trim()
         val merged = Regex("""Merging formats into "([^"]+)"""").find(useful)?.groupValues?.getOrNull(1)
         val titleHint = destination ?: merged
         if (now - lastProgressUi < 250 && progress < 99f && titleHint == null) return
         lastProgressUi = now
         editTask(taskId, force = progress >= 99f) { task ->
-            val title = titleHint?.let { File(it).nameWithoutExtension }?.takeIf { it.isNotBlank() } ?: task.title
+            val title = titleHint?.let { File(it).nameWithoutExtension.replace(Regex("""\.f[0-9]+$"""), "") }?.takeIf { it.isNotBlank() } ?: task.title
             task.copy(
                 title = if (task.title == task.url && title.isNotBlank()) title else task.title,
                 progress = if (progress > 0f) progress.coerceIn(0f, 100f) else task.progress,
-                detail = speed?.let { "$it" } ?: useful.take(80).ifBlank { task.detail }
+                detail = transfer ?: when {
+                    merged != null -> "合併影音中"
+                    destination != null -> "下載中"
+                    else -> task.detail
+                }
             )
         }
         val shown = state.value.tasks.firstOrNull { it.id == taskId }

@@ -1,4 +1,4 @@
-# 影音轉換大師 Android
+# 影音轉換大師 Android v1.6.0
 
 桌面版 [YoutubeBilibiliMP4MP3Converter](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3Converter) 的原生 Android 版（Kotlin、Jetpack Compose）。轉換在手機上完成，使用內建的 `yt-dlp` 與 `ffmpeg`，不經過自建伺服器。
 
@@ -10,11 +10,15 @@
 
 ## 功能
 
-- 貼上 YouTube / Bilibili 網址，支援多行批次
+- 以空格或換行分隔多個網址，按「追加」分次貼上，自動略過重複連結
+- 按「解析網址」依序預覽各連結的封面與影片資料，個別解析失敗不會中斷其他連結
+- 首頁「最近連結」保留 20 組已解析或送出下載的網址
+- 在「進階設定」切換淺色、深色或跟隨系統，重新開啟時保留選擇
 - 從其他 App 分享連結，或直接開啟支援的影片網址
-- 解析標題、時長、觀看次數、上傳日期
 - 輸出 MP4（480P / 720P / 1080P / 4K）或 MP3
-- 下載清單：進度、速度、完成 / 失敗，可在背景繼續
+- 背景下載時顯示進度、速度與可取得的剩餘時間。新完成的單檔 MP4 會在可讀取時列出實際解析度
+- 失敗可按「重試」沿用原本選項，或一次帶入失敗連結重新選擇格式
+- 本機保存最近 100 筆已結束的任務。確認清除紀錄會一併移除最近連結，保留進行中的任務和已下載的檔案
 - 搜尋 YouTube / Bilibili，只保留標題或介紹含完整關鍵字的結果
 - 最近 12 筆搜尋、我的最愛
 - 字幕（預設關閉）：中文優先的外掛 `.srt`；MP4 內嵌字幕軌；MP3 另存 `.lrc`
@@ -24,10 +28,10 @@
 
 ## 安裝
 
-- [下載預覽版 v1.6.0-preview.1](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/download/v1.6.0-preview.1/YoutubeBilibiliMP4MP3Converter-v1.6.0-preview.1-android.apk)，採用新版介面，安裝後顯示為「影音轉換大師 預覽版」。
-- [下載穩定版 v1.5.4](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/tag/v1.5.4)。
+[下載 Android v1.6.0 正式版 APK](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/download/v1.6.0/YoutubeBilibiliMP4MP3Converter-v1.6.0-android.apk)
 
-預覽版使用獨立簽章與套件 ID `com.huang1988pioneer.mediaconverter.preview`，可與穩定版並存。兩版的設定、Cookies 和紀錄各自獨立，完成的檔案都會存入「下載 / 影音轉換大師」。
+- 從 v1.6.0-preview.1 升級時直接安裝，原有設定與紀錄會保留。正式版沿用相同簽章及套件 ID `com.huang1988pioneer.mediaconverter.preview`。
+- 使用 [v1.5.4](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/tag/v1.5.4) 的裝置會另外安裝新版，兩個 App 的顯示名稱相同。可在「進階設定」查看版本。兩版的設定、Cookies 和紀錄各自獨立，共用「下載 / 影音轉換大師」資料夾。
 
 畫質選項代表目標上限。4K 優先選取 2160p 串流，實際畫質依片源及帳號權限而定。部分 Bilibili 影片的 4K 畫質需要大會員權限。
 
@@ -45,16 +49,14 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
 ./gradlew :app:assembleRelease
 ```
 
-簽章讀取專案根目錄的 `keystore.properties`（不進版控）：
+簽章讀取專案中的 `keystore/preview.properties`（不進版控）：
 
 ```properties
-storeFile=keystore/release.jks
+storeFile=keystore/preview.jks
 storePassword=...
-keyAlias=converter
+keyAlias=preview
 keyPassword=...
 ```
-
-預覽版使用相同欄位的 `keystore/preview.properties`，搭配獨立的金鑰，以 `./gradlew -Ppreview=true :app:assembleRelease` 建置。
 
 未提供簽章檔時，release 組態無法簽名。單元測試：
 

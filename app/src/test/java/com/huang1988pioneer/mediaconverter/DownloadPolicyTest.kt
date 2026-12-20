@@ -3,12 +3,52 @@ package com.huang1988pioneer.mediaconverter
 import com.huang1988pioneer.mediaconverter.engine.DownloadPolicy
 import com.huang1988pioneer.mediaconverter.engine.FailureText
 import com.huang1988pioneer.mediaconverter.engine.SearchRank
+import com.huang1988pioneer.mediaconverter.model.DownloadTask
+import com.huang1988pioneer.mediaconverter.model.UiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadPolicyTest {
+    @Test
+    fun clearHistoryPreservesActiveWorkAndPreferences() {
+        val tasks = listOf("running", "done", "failed", "queued", "canceled").map {
+            DownloadTask(it, "https://youtu.be/$it", it, "MP4", "4K", false, false, it)
+        }
+        val before = UiState(tasks = tasks, recentLinks = listOf("sample"), theme = "dark")
+        val after = before.withoutHistory()
+        assertEquals(listOf("running", "queued"), after.tasks.map { it.status })
+        assertTrue(after.recentLinks.isEmpty())
+        assertEquals("dark", after.theme)
+    }
+
+    @Test
+    fun appendPreservesOrderAndIgnoresDuplicates() {
+        val first = "https://youtu.be/abc"
+        val second = "https://www.bilibili.com/video/BV123"
+        assertEquals("$first\n$second", DownloadPolicy.appendLinks(first, "$first $second $second"))
+        assertEquals(first, DownloadPolicy.appendLinks(first, "no link"))
+    }
+
+    @Test
+    fun recentLinksMoveToFrontAndKeepTwentyGroups() {
+        val old = (1..21).map { "https://youtu.be/$it" }
+        val recent = DownloadPolicy.recentGroups(old, listOf(old[10]))
+        assertEquals(20, recent.size)
+        assertEquals(old[10], recent.first())
+        assertEquals(1, recent.count { it == old[10] })
+        assertEquals("a\nb", DownloadPolicy.recentGroups(recent, listOf("a", "b")).first())
+    }
+
+    @Test
+    fun parsesDownloadSpeedAndRemainingTime() {
+        assertEquals("8.30MiB/s  剩餘 00:12",
+            DownloadPolicy.transferDetail("[download] 54.3% of ~47MiB at 8.30MiB/s ETA 00:12"))
+        assertEquals("下載中", DownloadPolicy.transferDetail("[download]   0.0% of 5MiB at Unknown ETA Unknown"))
+        assertEquals(null, DownloadPolicy.transferDetail("[Merger] Merging formats"))
+    }
+
     @Test
     fun youtubeUsesFewerFragmentsThanBilibili() {
         assertEquals(4, DownloadPolicy.concurrentFragments("https://www.youtube.com/watch?v=abc"))
