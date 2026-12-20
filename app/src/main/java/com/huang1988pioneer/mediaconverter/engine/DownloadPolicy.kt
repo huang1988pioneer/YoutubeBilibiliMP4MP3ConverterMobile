@@ -59,7 +59,13 @@ object DownloadPolicy {
 
     fun mp4FormatSelector(mp4Quality: String?): String {
         val maxHeight = parseMaxHeight(mp4Quality)
-        return "bestvideo[height<=$maxHeight][vcodec^=avc1]+bestaudio[acodec^=mp4a]/" +
+        // UHD streams often use AV1 or VP9 while AVC stops at 1080p.
+        val uhd = if (maxHeight == 2160) {
+            "bestvideo[height=2160][ext=mp4]+bestaudio[ext=m4a]/" +
+                "bestvideo[height=2160]+bestaudio[ext=m4a]/" +
+                "bestvideo[height=2160]+bestaudio/"
+        } else ""
+        return uhd + "bestvideo[height<=$maxHeight][vcodec^=avc1]+bestaudio[acodec^=mp4a]/" +
             "bestvideo[height<=$maxHeight][ext=mp4]+bestaudio[ext=m4a]/" +
             "best[height<=$maxHeight][ext=mp4]/" +
             "bestvideo[height<=$maxHeight]+bestaudio/" +

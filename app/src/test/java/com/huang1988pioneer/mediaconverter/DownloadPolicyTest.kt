@@ -17,6 +17,14 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun uhdPrecedesLowerResolutionAvc() {
+        val selector = DownloadPolicy.mp4FormatSelector("4K")
+        assertTrue(selector.startsWith("bestvideo[height=2160][ext=mp4]"))
+        assertTrue(selector.contains("bestvideo[height=2160]+bestaudio/"))
+        assertTrue(selector.contains("bestvideo[height<=2160][vcodec^=avc1]"))
+    }
+
+    @Test
     fun mp4SelectorCapsHeightAndPrefersAvc() {
         val selector = DownloadPolicy.mp4FormatSelector("1080P")
         assertTrue(selector.startsWith("bestvideo[height<=1080][vcodec^=avc1]"))

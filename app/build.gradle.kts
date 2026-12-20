@@ -6,6 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val previewBuild = providers.gradleProperty("preview").orNull == "true"
+
 android {
     namespace = "com.huang1988pioneer.mediaconverter"
     compileSdk = 35
@@ -14,16 +16,24 @@ android {
         applicationId = "com.huang1988pioneer.mediaconverter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 154
-        versionName = "1.5.4"
+        versionCode = 160
+        versionName = "1.6.0"
+        if (previewBuild) {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview.1"
+        }
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
+    if (previewBuild) {
+        sourceSets.getByName("release").res.srcDir("src/preview/res")
+    }
+
     signingConfigs {
         create("release") {
-            val propsFile = rootProject.file("keystore.properties")
+            val propsFile = rootProject.file(if (previewBuild) "keystore/preview.properties" else "keystore.properties")
             if (propsFile.exists()) {
                 val props = Properties().apply { propsFile.inputStream().use { load(it) } }
                 storeFile = rootProject.file(props.getProperty("storeFile"))
@@ -52,6 +62,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

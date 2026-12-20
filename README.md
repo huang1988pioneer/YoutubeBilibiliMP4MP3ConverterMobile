@@ -1,6 +1,12 @@
-# 影音轉換大師 Android v1.5.4
+# 影音轉換大師 Android
 
 桌面版 [YoutubeBilibiliMP4MP3Converter](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3Converter) 的原生 Android 版（Kotlin、Jetpack Compose）。轉換在手機上完成，使用內建的 `yt-dlp` 與 `ffmpeg`，不經過自建伺服器。
+
+## App 截圖
+
+| 轉換 | 搜尋 | 下載 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/convert.png" width="260" alt="貼上網址並選擇 MP4 畫質或 MP3"> | <img src="docs/screenshots/search.png" width="260" alt="選擇搜尋平台與顯示筆數"> | <img src="docs/screenshots/downloads.png" width="260" alt="查看轉換進度與已儲存的檔案"> |
 
 ## 功能
 
@@ -18,7 +24,12 @@
 
 ## 安裝
 
-到 [Releases](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases) 下載 `YoutubeBilibiliMP4MP3Converter-v1.5.4-android.apk`。
+- [下載預覽版 v1.6.0-preview.1](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/download/v1.6.0-preview.1/YoutubeBilibiliMP4MP3Converter-v1.6.0-preview.1-android.apk)，採用新版介面，安裝後顯示為「影音轉換大師 預覽版」。
+- [下載穩定版 v1.5.4](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/tag/v1.5.4)。
+
+預覽版使用獨立簽章與套件 ID `com.huang1988pioneer.mediaconverter.preview`，可與穩定版並存。兩版的設定、Cookies 和紀錄各自獨立，完成的檔案都會存入「下載 / 影音轉換大師」。
+
+畫質選項代表目標上限。4K 優先選取 2160p 串流，實際畫質依片源及帳號權限而定。部分 Bilibili 影片的 4K 畫質需要大會員權限。
 
 此 APK 包含 `arm64-v8a` 與 `armeabi-v7a`。第一次開啟會解壓 Python 與 ffmpeg，並在有網路時更新 yt-dlp，請稍候。
 
@@ -42,6 +53,8 @@ storePassword=...
 keyAlias=converter
 keyPassword=...
 ```
+
+預覽版使用相同欄位的 `keystore/preview.properties`，搭配獨立的金鑰，以 `./gradlew -Ppreview=true :app:assembleRelease` 建置。
 
 未提供簽章檔時，release 組態無法簽名。單元測試：
 

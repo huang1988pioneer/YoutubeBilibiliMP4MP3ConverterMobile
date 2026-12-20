@@ -5,31 +5,38 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val BgApp = Color(0xFFEEF4FB)
+val BgApp = Color(0xFFF3F6F5)
 val CardWhite = Color(0xFFFFFFFF)
-val Blue = Color(0xFF2F7BFF)
-val BlueSoft = Color(0xFFE8F1FF)
-val TextPrimary = Color(0xFF1A2332)
-val TextSecondary = Color(0xFF5B6B7C)
-val TextMuted = Color(0xFF8A97A8)
+val Teal = Color(0xFF006C60)
+val Mint = Color(0xFFD4F4E9)
+val TextPrimary = Color(0xFF102F30)
+val TextSecondary = Color(0xFF435D5B)
+val TextMuted = Color(0xFF59706E)
 val Green = Color(0xFF22C55E)
 val GreenSoft = Color(0xFFE8F9EE)
-val Pink = Color(0xFFFB7299)
+val Pink = Color(0xFFB44458)
 val PinkSoft = Color(0xFFFFE8F0)
-val Danger = Color(0xFFEF4444)
-val BorderSoft = Color(0xFFD7E4F5)
+val Danger = Color(0xFFB3261E)
+val BorderSoft = Color(0xFFD5E2DF)
 
-private val scheme = lightColorScheme(
-    primary = Blue,
-    onPrimary = Color.White,
-    secondary = Pink,
-    onSecondary = Color.White,
-    background = BgApp,
-    surface = CardWhite,
-    onBackground = TextPrimary,
-    onSurface = TextPrimary,
-    error = Danger
-)
+private val scheme =
+    lightColorScheme(
+        primary = Teal,
+        onPrimary = Color.White,
+        secondary = Teal,
+        secondaryContainer = Mint,
+        onSecondaryContainer = TextPrimary,
+        primaryContainer = Mint,
+        outline = TextMuted,
+        surfaceVariant = BgApp,
+        onSurfaceVariant = TextSecondary,
+        onSecondary = Color.White,
+        background = BgApp,
+        surface = CardWhite,
+        onBackground = TextPrimary,
+        onSurface = TextPrimary,
+        error = Danger,
+    )
 
 @Composable
 fun ConverterTheme(content: @Composable () -> Unit) {

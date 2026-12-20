@@ -12,3 +12,6 @@ captures/
 *.aab
 .externalNativeBuild/
 .cxx/
+
+.kotlin/
+keystore/
