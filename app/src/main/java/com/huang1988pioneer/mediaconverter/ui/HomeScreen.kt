@@ -129,6 +129,7 @@ fun HomeScreen(shareVersion: Int) {
         }
 
     fun startConvert() {
+        if (!Session.hasValidInput()) return
         val needsNotification =
             Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(

@@ -9,14 +9,15 @@ plugins {
 android {
     namespace = "com.huang1988pioneer.mediaconverter"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         // Keep the installed identity of 1.6.0-preview.1 for in-place upgrades.
         applicationId = "com.huang1988pioneer.mediaconverter.preview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 161
-        versionName = "1.6.0"
+        versionCode = 162
+        versionName = "1.6.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

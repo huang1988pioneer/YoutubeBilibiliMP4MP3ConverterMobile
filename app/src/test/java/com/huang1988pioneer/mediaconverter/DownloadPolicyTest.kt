@@ -12,6 +12,40 @@ import org.junit.Test
 
 class DownloadPolicyTest {
     @Test
+    fun invalidInputShowsFeedbackAndEditingClearsIt() {
+        val before = Session.state.value
+        try {
+            Session.setUrl("  ")
+            assertFalse(Session.hasValidInput())
+            assertEquals("請貼上影片網址", Session.state.value.previewError)
+            Session.setUrl("https://")
+            assertFalse(Session.hasValidInput())
+            assertTrue(Session.state.value.previewError.orEmpty().contains("HTTPS"))
+            Session.setUrl("https://youtu.be/abc")
+            assertTrue(Session.hasValidInput())
+            assertEquals(null, Session.state.value.previewError)
+            for (format in listOf("MP4", "MP3", "MP4")) {
+                Session.setFormat(format, "4K")
+                assertEquals(format, Session.state.value.format)
+                assertEquals("4K", Session.state.value.quality)
+                assertEquals("https://youtu.be/abc", Session.state.value.urlText)
+            }
+        } finally {
+            Session.state.value = before
+        }
+    }
+
+    @Test
+    fun rejectsMalformedLinksBeforePreviewAndConversion() {
+        for (input in listOf("   ", "錯誤網址", "https://", "http:///video", "https://bad_host/x", "https://example.org:99999/a")) {
+            assertTrue(input, DownloadPolicy.splitUrls(input).isEmpty())
+            assertEquals("", DownloadPolicy.appendLinks("", input))
+        }
+        val valid = "HTTPS://youtu.be/abc"
+        assertEquals(listOf(valid), DownloadPolicy.splitUrls("https:// $valid $valid"))
+    }
+
+    @Test
     fun clearHistoryPreservesActiveWorkAndPreferences() {
         val tasks = listOf("running", "done", "failed", "queued", "canceled").map {
             DownloadTask(it, "https://youtu.be/$it", it, "MP4", "4K", false, false, it)

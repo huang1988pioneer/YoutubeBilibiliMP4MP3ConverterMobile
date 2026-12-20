@@ -120,7 +120,11 @@ object DownloadPolicy {
     fun splitUrls(text: String): List<String> =
         text.split(Regex("\\s+"))
             .map { it.trim() }
-            .filter { it.startsWith("http://") || it.startsWith("https://") }
+            .filter { token ->
+                val uri = runCatching { URI(token) }.getOrNull() ?: return@filter false
+                (uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
+                    uri.host != null && (uri.port == -1 || uri.port in 1..65535)
+            }
             .distinct()
 
     fun normalizeMediaUrl(url: String, preservePlaylistParams: Boolean): String {

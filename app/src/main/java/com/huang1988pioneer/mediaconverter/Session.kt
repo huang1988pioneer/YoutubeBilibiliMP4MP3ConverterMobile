@@ -183,11 +183,20 @@ object Session {
         persist(force = true)
     }
 
+    fun hasValidInput(): Boolean {
+        val text = state.value.urlText
+        if (DownloadPolicy.splitUrls(text).isNotEmpty()) return true
+        val error = if (text.isBlank()) "請貼上影片網址" else "請輸入有效的 HTTP 或 HTTPS 影片網址"
+        state.update { it.copy(previewError = error, status = error) }
+        return false
+    }
+
     fun parse(context: Context) {
+        if (!hasValidInput()) return
         val snapshot = state.value
         val urls = DownloadPolicy.splitUrls(snapshot.urlText)
-        if (urls.isEmpty() || !snapshot.ready) {
-            state.update { it.copy(previewError = if (urls.isEmpty()) "請貼上影片網址" else "工具尚未就緒") }
+        if (!snapshot.ready) {
+            state.update { it.copy(previewError = "工具尚未就緒") }
             return
         }
         val generation = ++previewGeneration
@@ -217,6 +226,7 @@ object Session {
     }
 
     fun enqueueAndStart(context: Context) {
+        if (!hasValidInput()) return
         val snapshot = state.value
         if (!snapshot.ready) {
             state.update { it.copy(status = "yt-dlp 還沒準備好") }
@@ -224,10 +234,6 @@ object Session {
             return
         }
         val urls = DownloadPolicy.splitUrls(snapshot.urlText)
-        if (urls.isEmpty() && snapshot.tasks.none { it.status == "queued" }) {
-            state.update { it.copy(status = "請貼上影片網址") }
-            return
-        }
         val existing = snapshot.tasks.filter { it.status == "queued" || it.status == "running" }.map { it.url }.toSet()
         val added = urls.filter { it !in existing }
         if (added.isNotEmpty()) {
