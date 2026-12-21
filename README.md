@@ -1,4 +1,4 @@
-# 影音轉換大師 Android v1.6.1
+# 影音轉換大師 Android v1.6.2
 
 桌面版 [YoutubeBilibiliMP4MP3Converter](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3Converter) 的原生 Android 版（Kotlin、Jetpack Compose）。轉換在手機上完成，使用內建的 `yt-dlp` 與 `ffmpeg`，不經過自建伺服器。
 
@@ -10,7 +10,8 @@
 
 ## 功能
 
-- 以空格或換行分隔多個網址，按「追加」分次貼上，自動略過重複連結
+- 可用空格、換行或中文逗號分隔多個網址，也能貼上「影片：網址」這類分享文字
+- 按「追加」分次貼上，自動略過重複連結。剪貼簿空白、沒有有效網址或全部重複時會顯示提示
 - 按「解析網址」依序預覽各連結的封面與影片資料，個別解析失敗不會中斷其他連結
 - 首頁「最近連結」保留 20 組已解析或送出下載的網址
 - 在「進階設定」切換淺色、深色或跟隨系統，重新開啟時保留選擇
@@ -28,9 +29,9 @@
 
 ## 安裝
 
-[下載 Android v1.6.1 正式版 APK](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/download/v1.6.1/YoutubeBilibiliMP4MP3Converter-v1.6.1-android.apk)
+[下載 Android v1.6.2 正式版 APK](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/download/v1.6.2/YoutubeBilibiliMP4MP3Converter-v1.6.2-android.apk)
 
-- 從 v1.6.0-preview.1 或 v1.6.0 升級時直接安裝，原有設定與紀錄會保留。正式版沿用相同簽章及套件 ID `com.huang1988pioneer.mediaconverter.preview`。
+- 從 v1.6.0-preview.1、v1.6.0 或 v1.6.1 升級時直接安裝，原有設定與紀錄會保留。正式版沿用相同簽章及套件 ID `com.huang1988pioneer.mediaconverter.preview`。
 - 使用 [v1.5.4](https://github.com/huang1988pioneer/YoutubeBilibiliMP4MP3ConverterMobile/releases/tag/v1.5.4) 的裝置會另外安裝新版，兩個 App 的顯示名稱相同。可在「進階設定」查看版本。兩版的設定、Cookies 和紀錄各自獨立，共用「下載 / 影音轉換大師」資料夾。
 
 畫質選項代表目標上限。4K 優先選取 2160p 串流，實際畫質依片源及帳號權限而定。部分 Bilibili 影片的 4K 畫質需要大會員權限。
@@ -66,4 +67,4 @@ keyPassword=...
 
 ## 自動發布
 
-本機需有原版簽章、已登入的 GitHub CLI，並設定 `ANDROID_HOME` 和 Build Tools 35.0.0。更新 `versionName`、`versionCode` 和下載連結並提交至本機 main 後，執行 `./scripts/release.sh "本版更新說明"`。腳本會執行單元測試、建置 APK、核對簽章與套件版本，通過後推送 main 並建立公開的 GitHub Release。
+本機需有原版簽章、已登入的 GitHub CLI，並設定 `ANDROID_HOME` 和 Build Tools 35.0.0。更新 `versionName`、`versionCode` 和下載連結並提交至本機 main 後，執行 `./scripts/release.sh "本版更新說明"`。腳本會執行單元測試、建置 APK、核對簽章與套件版本，通過後推送 main 並建立公開的 GitHub Release。腳本會核對 GitHub 上的 APK 與本機檔案的 SHA-256，再印出下載連結。

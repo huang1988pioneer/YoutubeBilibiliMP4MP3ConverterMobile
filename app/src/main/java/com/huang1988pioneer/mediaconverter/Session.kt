@@ -129,6 +129,18 @@ object Session {
             parsing = false, previewError = null, status = if (it.ready) "可以開始轉換" else it.status) }
     }
 
+    fun pasteLinks(text: String): String {
+        if (text.isBlank()) return "剪貼簿沒有文字"
+        val current = state.value.urlText
+        val updated = DownloadPolicy.appendLinks(current, text)
+        if (updated == current) {
+            return if (DownloadPolicy.splitUrls(text).isEmpty()) "剪貼簿沒有有效的影片網址"
+            else "這些連結都已在清單中"
+        }
+        setUrl(updated)
+        return "已貼上新連結"
+    }
+
     fun setTheme(theme: String) {
         state.update { it.copy(theme = theme) }
         persist(force = true)

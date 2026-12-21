@@ -21,19 +21,25 @@ object DownloadPolicy {
     )
     private val playlistKeys = setOf("list", "index", "start_radio", "pp", "playnext")
 
+    private fun String.isDomain(domain: String) =
+        equals(domain, ignoreCase = true) || endsWith(".$domain", ignoreCase = true)
+
     fun isBilibiliUrl(url: String?): Boolean {
         val host = hostOf(url) ?: return false
-        return host.equals("b23.tv", true) ||
-            host.endsWith(".b23.tv", true) ||
-            host.equals("bilibili.com", true) ||
-            host.endsWith(".bilibili.com", true)
+        return host.isDomain("b23.tv") || host.isDomain("bilibili.com")
     }
 
     fun isYouTubeUrl(url: String?): Boolean {
         val host = hostOf(url) ?: return false
-        return host.contains("youtube.com", true) ||
+        return host.isDomain("youtube.com") ||
             host.equals("youtu.be", true) ||
-            host.contains("youtube-nocookie.com", true)
+            host.isDomain("youtube-nocookie.com")
+    }
+
+    fun platformOf(url: String) = when {
+        isBilibiliUrl(url) -> "Bilibili"
+        isYouTubeUrl(url) -> "YouTube"
+        else -> "其他網站"
     }
 
     fun concurrentFragments(url: String?): Int = when {
@@ -117,10 +123,21 @@ object DownloadPolicy {
         return listOfNotNull(speed, eta?.let { "剩餘 $it" }).joinToString("  ").ifBlank { "下載中" }
     }
 
+    // Split punctuation only before a new URL, keeping punctuation inside query values.
+    private val urlSeparator = Regex(
+        """[\s\p{Z}]+|[：，、；。】](?=https?://)|(?=[「『【（]https?://)""",
+        RegexOption.IGNORE_CASE
+    )
+
     fun splitUrls(text: String): List<String> =
-        text.split(Regex("\\s+"))
-            .map { it.trim() }
+        text.split(urlSeparator)
+            .map {
+                it.trim().trimEnd('。', '，', '、', '；')
+                    .removeSurrounding("「", "」").removeSurrounding("『", "』")
+                    .removeSurrounding("【", "】").removeSurrounding("（", "）")
+            }
             .filter { token ->
+                if (!token.startsWith("http", ignoreCase = true)) return@filter false
                 val uri = runCatching { URI(token) }.getOrNull() ?: return@filter false
                 (uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
                     uri.host != null && (uri.port == -1 || uri.port in 1..65535)
@@ -131,8 +148,8 @@ object DownloadPolicy {
         val trimmed = url.trim()
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return trimmed
         val host = uri.host ?: return trimmed
-        val path = uri.path ?: ""
-        val isBiliVideo = host.endsWith("bilibili.com", true) && path.startsWith("/video/", true)
+        val path = uri.rawPath ?: ""
+        val isBiliVideo = host.isDomain("bilibili.com") && path.startsWith("/video/", true)
         val isYt = isYouTubeUrl(trimmed)
         if (!isBiliVideo && !isYt) return trimmed
         val isPlaylistPage = isYt && path.startsWith("/playlist", true)

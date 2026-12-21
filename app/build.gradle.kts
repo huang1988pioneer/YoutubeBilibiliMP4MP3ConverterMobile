@@ -16,8 +16,8 @@ android {
         applicationId = "com.huang1988pioneer.mediaconverter.preview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 162
-        versionName = "1.6.1"
+        versionCode = 163
+        versionName = "1.6.2"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

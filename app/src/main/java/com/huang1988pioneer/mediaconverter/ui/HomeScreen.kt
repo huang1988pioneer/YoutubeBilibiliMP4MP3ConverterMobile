@@ -3,6 +3,7 @@ package com.huang1988pioneer.mediaconverter.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,6 +78,7 @@ import androidx.compose.runtime.remember
 import com.huang1988pioneer.mediaconverter.BuildConfig
 import com.huang1988pioneer.mediaconverter.Session
 import com.huang1988pioneer.mediaconverter.engine.DownloadPolicy
+import com.huang1988pioneer.mediaconverter.engine.DownloadPolicy.platformOf
 import com.huang1988pioneer.mediaconverter.model.DownloadTask
 import com.huang1988pioneer.mediaconverter.model.SearchHit
 import java.util.Locale
@@ -90,7 +92,7 @@ fun HomeScreen(shareVersion: Int) {
     var page by rememberSaveable(shareVersion) { mutableStateOf(0) }
     var clearDialog by rememberSaveable { mutableStateOf(false) }
     var recentOpen by rememberSaveable { mutableStateOf(false) }
-    val urls = DownloadPolicy.splitUrls(state.urlText)
+    val urls = remember(state.urlText) { DownloadPolicy.splitUrls(state.urlText) }
     if (clearDialog)
         AlertDialog(
             onDismissRequest = { clearDialog = false },
@@ -229,9 +231,7 @@ fun HomeScreen(shareVersion: Int) {
                                 TextButton(
                                     onClick = {
                                         val text = clipboard.getText()?.text.orEmpty()
-                                        val updated =
-                                            DownloadPolicy.appendLinks(state.urlText, text)
-                                        if (updated != state.urlText) Session.setUrl(updated)
+                                        Toast.makeText(context, Session.pasteLinks(text), Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
                                     Icon(Icons.Filled.ContentPaste, null)
@@ -849,10 +849,6 @@ private fun statusLabel(status: String) =
         "canceled" -> "已取消"
         else -> status
     }
-
-private fun platformOf(url: String) =
-    if (url.contains("bilibili.com", true) || url.contains("b23.tv", true)) "Bilibili"
-    else "YouTube"
 
 private fun formatDuration(seconds: Double): String {
     val total = seconds.toInt().coerceAtLeast(0)

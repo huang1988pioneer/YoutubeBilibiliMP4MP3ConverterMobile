@@ -30,3 +30,13 @@ cp "$apk" "$asset"
 [[ $(git rev-parse HEAD) == "$commit" && -z $(git status --porcelain) ]]
 git push origin "$commit:refs/heads/main"
 gh release create "$tag" "$asset" -R "$repo" --target "$commit" --title "影音轉換大師 Android $tag" --notes "${1:-$(git log -1 --format=%s)}"
+
+# Only report the download link after GitHub confirms the uploaded APK matches.
+digest=$(shasum -a 256 "$asset" | awk '{print "sha256:" $1}')
+url=$(gh release view "$tag" -R "$repo" --json isDraft,assets --jq \
+    "select(.isDraft == false) | .assets[] | select(.name == \"${asset##*/}\" and .state == \"uploaded\" and .digest == \"$digest\") | .url")
+if [[ -z "$url" ]]; then
+    echo "已建立 $tag，但無法核對公開 APK 的 SHA-256。請檢查 GitHub Release。" >&2
+    exit 1
+fi
+printf 'APK %s\n%s\n' "$url" "$digest"

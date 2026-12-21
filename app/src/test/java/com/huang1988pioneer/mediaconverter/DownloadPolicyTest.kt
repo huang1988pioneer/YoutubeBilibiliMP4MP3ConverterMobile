@@ -12,6 +12,65 @@ import org.junit.Test
 
 class DownloadPolicyTest {
     @Test
+    fun pasteExplainsSkippedLinksAndPreservesCurrentPreview() {
+        val before = Session.state.value
+        val first = "https://youtu.be/abc"
+        val second = "https://b23.tv/BV123"
+        val current = UiState(urlText = first, parsing = true, previewFailures = mapOf(first to "解析失敗"))
+        try {
+            Session.state.value = current
+            assertEquals("剪貼簿沒有文字", Session.pasteLinks("  "))
+            assertEquals("剪貼簿沒有有效的影片網址", Session.pasteLinks("https://"))
+            assertEquals("這些連結都已在清單中", Session.pasteLinks("「$first」"))
+            assertEquals(current, Session.state.value)
+            assertEquals("已貼上新連結", Session.pasteLinks("$first，$second。"))
+            assertEquals("$first\n$second", Session.state.value.urlText)
+            assertFalse(Session.state.value.parsing)
+            assertTrue(Session.state.value.previewFailures.isEmpty())
+        } finally {
+            Session.state.value = before
+        }
+    }
+
+    @Test
+    fun platformLabelsUseOnlyTheActualHost() {
+        assertEquals("其他網站", DownloadPolicy.platformOf("https://example.org/bilibili.com"))
+        assertEquals("YouTube", DownloadPolicy.platformOf("https://youtu.be/abc?ref=b23.tv"))
+        assertEquals("Bilibili", DownloadPolicy.platformOf("https://b23.tv/abc"))
+    }
+
+    @Test
+    fun extractsLinksFromChineseShareTextWithoutLosingQueryOrOrder() {
+        val first = "https://youtu.be/abc?list=PL123&index=2"
+        val second = "https://b23.tv/BV123"
+        val shared = "影片：$first，$second。\n「$first」"
+        assertEquals(listOf(first, second), DownloadPolicy.splitUrls(shared))
+        assertEquals("$first\n$second", DownloadPolicy.appendLinks(first, shared))
+        val query = "https://example.org/watch?q=甲，乙&url=https://youtu.be/abc"
+        assertEquals(listOf(query), DownloadPolicy.splitUrls(query))
+        val path = "https://example.org/影片（上）"
+        assertEquals(listOf(path), DownloadPolicy.splitUrls("影片：「$path」。"))
+        assertTrue(DownloadPolicy.splitUrls("badhttps://youtu.be/a ftp://bad.test").isEmpty())
+    }
+
+    @Test
+    fun keepsEncodedVideoPathsIntactWhenRemovingTracking() {
+        val url = "https://www.youtube.com/shorts/a%2Fb%20c?list=PL123"
+        assertEquals(url, DownloadPolicy.normalizeMediaUrl("$url&si=track", true))
+    }
+
+    @Test
+    fun unrelatedHostsKeepTheirQueryParametersAndDefaultSettings() {
+        for (host in listOf("notyoutube.com", "youtube.com.example.org", "notbilibili.com", "youtube-nocookie.com.test")) {
+            val url = "https://$host/video/abc?list=123&si=keep"
+            assertEquals(url, DownloadPolicy.normalizeMediaUrl(url, false))
+            assertEquals(8, DownloadPolicy.concurrentFragments(url))
+        }
+        assertTrue(DownloadPolicy.isYouTubeUrl("https://Music.YouTube.com/watch?v=123"))
+        assertTrue(DownloadPolicy.isBilibiliUrl("https://m.bilibili.com/video/abc"))
+    }
+
+    @Test
     fun invalidInputShowsFeedbackAndEditingClearsIt() {
         val before = Session.state.value
         try {
